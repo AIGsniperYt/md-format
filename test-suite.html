@@ -17,11 +17,13 @@ function test(name, fn) {
   try { fn(); results.push({ name, ok: true }); }
   catch (error) { results.push({ name, ok: false, error: String(error?.stack || error) }); }
 }
+let asyncChain = Promise.resolve();
 function testAsync(name, fn) {
-  pending.push((async () => {
+  asyncChain = asyncChain.then(async () => {
     try { await fn(); results.push({ name, ok: true }); }
     catch (error) { results.push({ name, ok: false, error: String(error?.stack || error) }); }
-  })());
+  });
+  pending.push(asyncChain);
 }
 function equal(actual, expected, message = "") {
   if (actual !== expected) throw new Error(`${message} expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
@@ -356,6 +358,33 @@ testAsync("an Enter-created empty bullet keeps the caret in the new item", async
   ed.preview.querySelector(".md").dispatchEvent(new Event("input", { bubbles: true }));
   await new Promise((resolve) => setTimeout(resolve, 220));
   equal(ed.getMarkdown(), "- first item\n- second item");
+  ed.destroy(); host.remove();
+});
+
+testAsync("typing into an empty editor keeps the caret at the end after sync", async () => {
+  const host = document.createElement("div"); document.querySelector("#fixture").append(host);
+  const ed = createEditor(host, { value: "", view: "preview", storage: false, softBreaks: true });
+  const root = ed.preview.querySelector(".md");
+  root.focus();
+  const text = document.createTextNode("Hello");
+  root.appendChild(text);
+  const range = document.createRange();
+  range.setStart(text, 5); range.collapse(true);
+  const sel = window.getSelection();
+  sel.removeAllRanges(); sel.addRange(range);
+  root.dispatchEvent(new Event("input", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 220));
+  equal(ed.getMarkdown(), "Hello");
+  const syncedRoot = ed.preview.querySelector(".md");
+  truthy(syncedRoot.contains(sel.anchorNode), "caret stays in the re-rendered editor");
+  const before = document.createRange();
+  before.selectNodeContents(syncedRoot);
+  before.setEnd(sel.anchorNode, sel.anchorOffset);
+  equal(before.toString(), "Hello", "caret stays at the end of the first paragraph");
+  document.execCommand("insertText", false, " world");
+  syncedRoot.dispatchEvent(new Event("input", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 220));
+  equal(ed.getMarkdown(), "Hello world");
   ed.destroy(); host.remove();
 });
 

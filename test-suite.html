@@ -310,6 +310,55 @@ test("More and Options trays toggle and close after using a tool", () => {
   ed.destroy();
 });
 
+test("line-break help icon explains both options and toggles its note", () => {
+  const host = document.createElement("div"); document.querySelector("#fixture").append(host);
+  const ed = createEditor(host, { value: "one", view: "preview", storage: false });
+  const options = host.querySelector("[data-options-toggle]");
+  const help = host.querySelector(".mdedit-help");
+  const panel = host.querySelector(".mdedit-help-panel");
+  truthy(help, "help button exists");
+  truthy(panel && panel.hidden, "help note starts hidden");
+  includes(panel.textContent, "Word breaks");
+  includes(panel.textContent, "Strict lines");
+  options.click();
+  equal(help.getAttribute("aria-expanded"), "false");
+  help.dispatchEvent(new MouseEvent("mouseenter"));
+  equal(help.getAttribute("aria-expanded"), "true");
+  equal(panel.hidden, false);
+  includes(panel.textContent, "Line breaks");
+  help.dispatchEvent(new MouseEvent("mouseleave"));
+  equal(panel.hidden, true, "hover-away closes the tooltip");
+  help.click();
+  equal(panel.hidden, false, "click pins the tooltip for touch/keyboard");
+  options.click();
+  equal(panel.hidden, true, "closing Options resets the help note");
+  ed.destroy();
+});
+
+testAsync("an Enter-created empty bullet keeps the caret in the new item", async () => {
+  const host = document.createElement("div"); document.querySelector("#fixture").append(host);
+  const ed = createEditor(host, { value: "- first item", view: "preview", storage: false, softBreaks: true });
+  const root = ed.preview.querySelector(".md");
+  const ul = root.querySelector("ul");
+  const li = document.createElement("li");
+  li.appendChild(document.createElement("br"));
+  ul.appendChild(li);
+  const range = document.createRange();
+  range.setStart(li, 0); range.collapse(true);
+  const sel = window.getSelection();
+  sel.removeAllRanges(); sel.addRange(range);
+  root.focus();
+  root.dispatchEvent(new Event("input", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 220));
+  const anchor = window.getSelection().anchorNode;
+  truthy(anchor && anchor.nodeName === "LI", "caret stays in the new empty bullet");
+  document.execCommand("insertText", false, "second item");
+  ed.preview.querySelector(".md").dispatchEvent(new Event("input", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 220));
+  equal(ed.getMarkdown(), "- first item\n- second item");
+  ed.destroy(); host.remove();
+});
+
 test("palette normalization accepts friendly names and raw --md-* variables", () => {
   const palette = normalizePalette({
     accent: "#f80",

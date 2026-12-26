@@ -199,6 +199,9 @@
         const app = document.getElementById("app");
         const ed = createEditor(app, {
             value: SAMPLE,
+            // The demo page starts side-by-side to exercise both panes; the
+            // library default for embeds is the simpler visual single pane.
+            view: "split",
             onChange: () => { /* demo doesn't persist — the library keeps view,
                                * split and theme, the content stays local */ },
         });
@@ -269,14 +272,15 @@
          *      together. "Dark mode" = the green palette (or night owl if you
          *      type ed.setTheme("nightowl") in the console). ---- */
         function applyChrome(themeName) {
-            const dark = themeName && themeName !== "light";
+            const dark = themeName !== "light";
             document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
             themeToggle.checked = dark;
         }
         themeToggle.addEventListener("change", () => {
-            const t = themeToggle.checked ? "green" : "light";
-            ed.setTheme(t);
-            applyChrome(t);
+            // Flip the host palette; the editor is in "auto" mode and follows
+            // the page's CSS variables live.
+            document.documentElement.setAttribute("data-theme", themeToggle.checked ? "dark" : "light");
+            ed.setTheme("auto");
         });
         applyChrome(ed.getTheme());
 

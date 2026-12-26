@@ -131,8 +131,10 @@ a node type: every renderer must handle it).
 
 ### The embeddable editor (`mdeditor.js`)
 
-One zero-dependency WYSIWYG editor — toolbar, split panes, sync scroll, themes —
-built from the same parser/renderer. Drop one `<div>` in a page:
+One zero-dependency WYSIWYG editor — compact toolbar, single-pane visual
+editing by default, optional Markdown source / side-by-side views, sync scroll,
+and theme-aware palettes — built from the same parser/renderer. Drop one
+`<div>` in a page:
 
 ```js
 import { createEditor } from "./mdeditor.js";
@@ -144,23 +146,34 @@ const ed = createEditor(container, opts);
 | option | default | meaning |
 | ------ | ------- | ------- |
 | `value` | `""` | initial markdown |
-| `view` | `"split"` | `"split"` \| `"md"` (source only) \| `"preview"` (visual) |
-| `theme` | `"green"` | color palette for the editor chrome |
-| `toolbar` | all tools | list of tool ids, or `false` to hide the formatting buttons |
-| `taskbar` | `true` | adds the editor-owned view / line-break / history actions beside the toolbar; `false` for a chrome-free embed |
+| `view` | `"preview"` | `"preview"` (visual, default) \| `"md"` (source only) \| `"split"` (side by side) |
+| `theme` | `"auto"` | `"auto"` follows the host page palette and light/dark mode; named themes `"green"`, `"light"`, `"nightowl"`; or a palette object |
+| `palette` / `colors` | — | optional palette object overlaid on the host/auto base (friendly keys like `accent`, `bg`, `panel`, `text` or raw `--md-*` keys). Also accepts `{ scheme: "light" \| "dark" }` |
+| `toolbar` | `"simple"` | `"simple"` = common writing buttons with the rest in a More tray; `"full"`; an array of tool ids; or `false` |
+| `taskbar` | `true` | adds the compact **Options** tray (Undo/Redo, view switches, line-break style); `false` for a chrome-free embed |
 | `storage` | `true` | persist view + theme per host (`localStorage`) |
 | `syncScroll` | `true` | keep split panes in scroll lockstep |
 | `readonly` | `false` | block editing |
-| `tabSize` | `4` | spaces inserted by Tab |
-| `softBreaks` | `false` | treat each Enter as a visible line break (word-style), preserving repeated blank lines in the preview |
-| `onSoftBreaksChange` | — | `fn(on)` fired when the taskbar toggles soft-breaks (for persisting the choice per document) |
-| `placeholder` | built-in | shown in the empty visual pane; also used as the source textarea placeholder |
+| `tabSize` | `2` | spaces inserted by Tab |
+| `softBreaks` | `true` | treat each Enter as a visible line break (word-style), preserving repeated blank lines in the preview |
+| `onSoftBreaksChange` | — | `fn(on)` fired when the Options tray toggles soft-breaks (for persisting the choice per document) |
+| `placeholder` | `"Start writing…"` | shown in the empty visual pane; also used as the source textarea placeholder |
+
+**Theme sync.** With `theme: "auto"` the editor reads the host page's live CSS
+variables (NeuroNet's `--text-main`/`--bg-1`/`--panel-strong`/`--accent` or a
+generic `--bg`/`--panel`/`--text`/`--accent` set), follows root `data-mode` /
+`data-theme` changes (plus the `neuronet-theme-change` event and system scheme
+changes), and sets `color-scheme` so scrollbars and form controls match light
+or dark mode. Call `setPalette({...})` to layer custom colours on top of the
+host base, or `setPalette("auto")` to return to following the host.
 
 The returned instance: `setMarkdown(md)` / `getMarkdown()` / `setView(v)` /
-`command(toolId)` / `undo()` / `redo()` / `setSoftBreaks(on, {persist})` /
-`getSoftBreaks()` / `onChange(cb)` / `onRender(cb)` / `focus()` / `destroy()`.
+`command(toolId)` / `undo()` / `redo()` / `setTheme(nameOrPalette)` /
+`setPalette(palette)` / `getPalette()` / `getTheme()` /
+`setSoftBreaks(on, {persist})` / `getSoftBreaks()` / `onChange(cb)` /
+`onRender(cb)` / `focus()` / `resize()` / `destroy()`.
 Typing, Tab, Enter and Ctrl/Cmd-Z/Y (plus `Shift-Z`) all feed the same undo
-stack, and the taskbar's undo/redo buttons stay in sync with it.
+stack, and the Options tray's undo/redo buttons stay in sync with it.
 
 ## What's supported
 

@@ -9,7 +9,7 @@
 </style>
 <div id="results">running…</div><div id="fixture"></div>
 <script type="module">
-import { createEditor, parse, render, domToMarkdown, formatSafe } from "./mdeditor.js";
+import { createEditor, parse, render, domToMarkdown, formatSafe, normalizePalette, resolveHostPalette } from "./mdeditor.js";
 
 const results = [];
 const pending = [];
@@ -224,6 +224,22 @@ test("block prefixes stay outside collapsed inline formatting", () => {
   ed.destroy();
 });
 
+test("preview selection formatting wraps exactly the selected text", () => {
+  const host = document.createElement("div"); document.querySelector("#fixture").append(host);
+  const ed = createEditor(host, { value: "Hello world", storage: false });
+  const root = ed.preview.querySelector(".md");
+  const textNode = root.querySelector("p").firstChild;
+  const range = document.createRange();
+  range.setStart(textNode, 0); range.setEnd(textNode, 5);
+  const sel = window.getSelection();
+  sel.removeAllRanges(); sel.addRange(range);
+  root.focus();
+  ed.command("bold");
+  equal(ed.getMarkdown(), "**Hello** world");
+  truthy(ed.preview.querySelector(".md strong"));
+  ed.destroy();
+});
+
 test("inline code and fenced code block actions are distinct", () => {
   const host = document.createElement("div"); document.querySelector("#fixture").append(host);
   const ed = createEditor(host, { value: "code", storage: false, view: "md" });
@@ -247,8 +263,127 @@ test("taskbar can be disabled for a deliberately chrome-free embed", () => {
 test("invalid view and output requests are harmless", () => {
   const host = document.createElement("div"); document.querySelector("#fixture").append(host);
   const ed = createEditor(host, { storage: false, view: "not-a-view", output: "not-an-output" });
-  equal(ed.getView(), "split"); equal(ed.getOutput(), "html"); ed.setView("nope"); ed.setOutput("nope");
-  equal(ed.getView(), "split"); equal(ed.getOutput(), "html"); ed.destroy();
+  equal(ed.getView(), "preview"); equal(ed.getOutput(), "html"); ed.setView("nope"); ed.setOutput("nope");
+  equal(ed.getView(), "preview"); equal(ed.getOutput(), "html"); ed.destroy();
+});
+
+test("defaults are visual-first with a compact toolbar and hidden trays", () => {
+  const host = document.createElement("div"); document.querySelector("#fixture").append(host);
+  const ed = createEditor(host, { value: "# Hello", storage: false });
+  equal(ed.getView(), "preview");
+  equal(ed.getTheme(), "auto");
+  equal(ed.getSoftBreaks(), true);
+  truthy(host.querySelector(".md").isContentEditable, "visual surface is editable");
+  truthy(host.querySelector(".mdedit-pane").classList.contains("gone"), "source pane hidden by default");
+  truthy(host.querySelector(".mdedit-bar"));
+  truthy(host.querySelector('[data-tool="bold"]'));
+  truthy(host.querySelector('[data-tool="ul"]'));
+  equal(host.querySelectorAll(".mdedit-bar > .tbtn").length, 6, "six core tools in the bar");
+  const moreTray = host.querySelector(".mdedit-more-tray");
+  const optionsTray = host.querySelector(".mdedit-options-tray");
+  truthy(moreTray && moreTray.hidden, "More tray starts hidden");
+  truthy(optionsTray && optionsTray.hidden, "Options tray starts hidden");
+  truthy(moreTray.querySelector('[data-tool="strike"]'), "extra tools stay one click away");
+  truthy(optionsTray.querySelector('[data-view="md"]'), "view controls stay accessible");
+  ed.destroy();
+});
+
+test("More and Options trays toggle and close after using a tool", () => {
+  const host = document.createElement("div"); document.querySelector("#fixture").append(host);
+  const ed = createEditor(host, { value: "word", storage: false, view: "md" });
+  const more = host.querySelector("[data-more-toggle]");
+  const options = host.querySelector("[data-options-toggle]");
+  const moreTray = host.querySelector(".mdedit-more-tray");
+  const optionsTray = host.querySelector(".mdedit-options-tray");
+  more.click();
+  equal(more.getAttribute("aria-expanded"), "true");
+  equal(moreTray.hidden, false);
+  options.click();
+  equal(moreTray.hidden, true);
+  equal(optionsTray.hidden, false);
+  more.click();
+  equal(optionsTray.hidden, true);
+  ed.editor.setSelectionRange(0, 4);
+  host.querySelector('.mdedit-more-tray [data-tool="strike"]').click();
+  equal(ed.getMarkdown(), "~~word~~");
+  equal(moreTray.hidden, true, "tray closes after choosing a tool");
+  ed.destroy();
+});
+
+test("palette normalization accepts friendly names and raw --md-* variables", () => {
+  const palette = normalizePalette({
+    accent: "#f80",
+    "bg": "#fff",
+    "text": "#111",
+    "--md-link": "#09f",
+    "accentDim": "#c60",
+    "scheme": "light",
+    "ignore": "nope"
+  });
+  equal(palette["--md-accent"], "#f80");
+  equal(palette["--md-bg"], "#fff");
+  equal(palette["--md-text"], "#111");
+  equal(palette["--md-link"], "#09f");
+  equal(palette["--md-accent-dim"], "#c60");
+  equal(palette.scheme, undefined, "scheme is handled separately");
+  equal(palette.ignore, undefined, "unknown keys are ignored");
+  const hostPalette = resolveHostPalette((name) => ({
+    "--text-main": "#222",
+    "--bg-1": "#fafafa"
+  }[name] || ""));
+  truthy(hostPalette && hostPalette["--md-text"].includes("--text-main"));
+  equal(resolveHostPalette(() => ""), null);
+});
+
+test("custom palette overrides host palette and replaces old overrides", () => {
+  const host = document.createElement("div"); document.querySelector("#fixture").append(host);
+  const ed = createEditor(host, {
+    value: "hello",
+    storage: false,
+    palette: { scheme: "light", accent: "#ff0088", bg: "#fefefe" }
+  });
+  equal(ed.getTheme(), "custom");
+  equal(host.dataset.theme, "custom");
+  equal(host.dataset.colorScheme, "light");
+  equal(host.style.getPropertyValue("--md-accent"), "#ff0088");
+  equal(host.style.getPropertyValue("--md-bg"), "#fefefe");
+  equal(ed.getPalette()["--md-accent"], "#ff0088");
+  ed.setPalette({ scheme: "dark", accent: "#00ff00" });
+  equal(host.dataset.colorScheme, "dark");
+  equal(host.style.getPropertyValue("--md-accent"), "#00ff00");
+  equal(host.style.getPropertyValue("--md-bg"), "#0b0f0c", "old custom bg is cleared with the host fallback");
+  ed.setTheme("nightowl");
+  equal(host.dataset.theme, "nightowl");
+  equal(host.style.getPropertyValue("--md-accent"), "#82aaff");
+  ed.setTheme("auto");
+  equal(host.dataset.theme, "auto");
+  ed.destroy();
+});
+
+testAsync("auto theme reads host palette variables and follows mode changes", async () => {
+  const root = document.documentElement;
+  const previousMode = root.dataset.mode;
+  const previousText = root.style.getPropertyValue("--text-main");
+  const previousBg = root.style.getPropertyValue("--bg-1");
+  root.style.setProperty("--text-main", "#102030");
+  root.style.setProperty("--bg-1", "#f4f5f6");
+  root.dataset.mode = "light";
+  const host = document.createElement("div"); document.querySelector("#fixture").append(host);
+  try {
+    const ed = createEditor(host, { value: "hi", storage: false });
+    equal(ed.getTheme(), "auto");
+    equal(host.dataset.colorScheme, "light");
+    truthy(host.style.getPropertyValue("--md-text").includes("var(--text-main"));
+    truthy(host.style.getPropertyValue("--md-panel").includes("var(--bg-2"));
+    root.dataset.mode = "dark";
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    equal(host.dataset.colorScheme, "dark", "mode change updates the editor color-scheme");
+    ed.destroy();
+  } finally {
+    if (previousMode === undefined) delete root.dataset.mode; else root.dataset.mode = previousMode;
+    if (previousText) root.style.setProperty("--text-main", previousText); else root.style.removeProperty("--text-main");
+    if (previousBg) root.style.setProperty("--bg-1", previousBg); else root.style.removeProperty("--bg-1");
+  }
 });
 
 test("soft-break callback fires only for persisted changes", () => {
